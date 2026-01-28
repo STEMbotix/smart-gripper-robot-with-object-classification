@@ -1,0 +1,138 @@
+// Smart Gripper Robot with Object Detection
+#include <ESP32Servo.h>
+// Servo Pins
+Servo gripperServo;
+Servo armServo;
+const int GRIPPER_SERVO_PIN = 33;
+const int ARM_SERVO_PIN = 34;
+const int DISTANCE_SENSOR_PIN = 36; // ADC pin (GPIO36)
+// Servo angle limits
+const int GRIPPER_OPEN = 20;
+const int GRIPPER_CLOSED = 160;
+const int ARM_MIN = 0;
+const int ARM_MAX = 180;
+// Object size classifications
+enum ObjectSize { VERY_SMALL, SMALL, MEDIUM, LARGE };
+void setup() {
+Serial.begin(115200);
+// Attach servos
+gripperServo.attach(GRIPPER_SERVO_PIN);
+armServo.attach(ARM_SERVO_PIN);
+// Initialize positions
+gripperServo.write(GRIPPER_OPEN);
+armServo.write(90); // Middle position
+delay(1000);
+Serial.println("Smart Gripper Robot Ready!");
+Serial.println("Place object under gripper and press UPLOAD to activate...");
+}
+ObjectSize classifyObject() {
+// Read the distance sensor multiple times for averaging
+int sum = 0;
+for (int i = 0; i < 10; i++) {
+sum += analogRead(DISTANCE_SENSOR_PIN);
+delay(10);
+}
+int avgDistance = sum / 10;
+Serial.print("Distance sensor reading: ");
+Serial.println(avgDistance);
+// Classify based on ADC value (adjust thresholds for your sensor)
+if (avgDistance > 3500) {
+return VERY_SMALL;
+} else if (avgDistance > 2500) {
+return SMALL;
+} else if (avgDistance > 1500) {
+return MEDIUM;
+} else {
+return LARGE;
+}
+}
+void graspObject(ObjectSize size) {
+int gripForce;
+String sizeStr;
+switch (size) {
+case VERY_SMALL:
+gripForce = 80; // Gentle grip (45 degrees)
+sizeStr = "VERY SMALL";
+break;
+case SMALL:
+gripForce = 100; // Moderate grip (60 degrees)
+sizeStr = "SMALL";
+break;
+case MEDIUM:
+gripForce = 130; // Firm grip (90 degrees)
+sizeStr = "MEDIUM";
+break;
+case LARGE:
+gripForce = 160; // Maximum grip
+sizeStr = "LARGE";
+break;
+}
+Serial.print("Object classified as: ");
+Serial.print(sizeStr);
+Serial.print(" - Grip force: ");
+Serial.println(gripForce);
+// Move gripper to grasping position
+for (int angle = GRIPPER_OPEN; angle <= gripForce; angle += 5) {
+gripperServo.write(angle);
+delay(20);
+}
+delay(500); // Hold for 500ms
+}
+void releaseObject() {
+// Slowly open gripper
+for (int angle = GRIPPER_CLOSED; angle >= GRIPPER_OPEN; angle -= 5) {
+gripperServo.write(angle);
+delay(20);
+}
+Serial.println("Object released");
+}
+void moveArm(int targetAngle) {
+int currentAngle = 90;
+if (targetAngle > currentAngle) {
+// Move right
+for (int angle = currentAngle; angle <= targetAngle; angle += 5) {
+armServo.write(angle);
+delay(30);
+}
+} else {
+// Move left
+for (int angle = currentAngle; angle >= targetAngle; angle -= 5) {
+armServo.write(angle);
+delay(30);
+}
+}
+Serial.print("Arm moved to angle: ");
+Serial.println(targetAngle);
+}
+void loop() {
+// Demonstration sequence
+// Step 1: Open gripper and move to pickup position
+Serial.println("\n=== Gripper Demo Sequence ===");
+gripperServo.write(GRIPPER_OPEN);
+armServo.write(90);
+delay(1000);
+// Step 2: Detect and classify object
+Serial.println("Detecting object...");
+ObjectSize detectedSize = classifyObject();
+delay(500);
+// Step 3: Grasp with appropriate force
+Serial.println("Grasping object...");
+graspObject(detectedSize);
+delay(1000);
+// Step 4: Move arm to different positions
+Serial.println("Moving arm to left position...");
+moveArm(45);
+delay(1000);
+Serial.println("Moving arm to right position...");
+moveArm(135);
+delay(1000);
+Serial.println("Moving arm to center...");
+moveArm(90);
+delay(1000);
+// Step 5: Release object
+Serial.println("Releasing object...");
+releaseObject();
+// Wait before next cycle
+Serial.println("Waiting for next cycle...\n");
+delay(5000);
+}
